@@ -1,0 +1,25 @@
+{
+ "name": "Example test",
+ "author": "",
+ "count": 2,
+ "questions": [
+  {
+   "text": "Столица Франции?",
+   "multiple": false,
+   "answers": [
+    { "text": "Париж", "correct": true },
+    { "text": "Лион", "correct": false },
+    { "text": "Марсель", "correct": false }
+   ]
+  },
+  {
+   "text": "Выберите простые числа",
+   "multiple": true,
+   "answers": [
+    { "text": "2", "correct": true },
+    { "text": "3", "correct": true },
+    { "text": "4", "correct": false }
+   ]
+  }
+ ]
+}
