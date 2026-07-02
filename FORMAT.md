@@ -44,10 +44,46 @@ Observed top-level layout (DemoTest03):
   - per answer: `str` answer **RTF** + correct-flag/int fields
   - (answer text RTF uses `\ansicpg1252` template blocks)
 
-Question **types** (from program format strings): 1=single choice, 2=multiple choice,
-true/false, matching, ordering ("порядок следования"), manual number, manual text, fill-gaps.
-Exact enum values + the per-question field offsets are the remaining mapping work
-(straightforward from the inflated bytes; see scratchpad structural dumps).
+### Role discriminator & question type (verified on MDK02_01_MPS / MDK01_02_PTsU)
+Each RTF text blob is preceded by a small binary header. The **u32 right before the
+char-length prefix** (at `off-8`) is the role:
+
+| u32 @ off-8 | gap before blob | meaning |
+|---|---|---|
+| `5`  | large | **QUESTION** — the byte at `off-9` is the question TYPE |
+| `10` | medium | a **marked** answer/item (a metadata block precedes it) |
+| —    | ~0 (contiguous) | a plain following answer/item |
+
+**Question TYPE byte** (`off-9`): `1`=single choice, `2`=multiple choice,
+`3`=ordering (порядок), `4`=matching (соответствие), `8`=mark-on-image (метка на картинке).
+
+**Correct answers (1 / 2) — the authoritative flag array.** Do NOT infer correctness from
+the `marked`/gap (the first answer always has a metadata gap, so "first = correct" only
+works for tests that happen to store the correct option first). The real flags live **after
+the last answer RTF**: a marker `0a 00 00 00` followed by **one u32 per answer** in answer
+order — `1` = correct, `0` = wrong. Multiple-choice → several `1`s.
+Example (3 answers, 2nd correct): `0a 00 00 00 | 00 00 00 00 | 01 00 00 00 | 00 00 00 00`.
+
+Per-type interpretation of the answer list:
+- **1 / 2** — correctness = the flag array above (NOT the gap).
+- **3 (ordering)** — the items, **in file order, ARE the correct order** (the program
+  shuffles them on screen). Verified: structural→functional→schematic; full product life-cycle.
+- **4 (matching)** — the answer list is two sub-groups, each starting with a *marked* item:
+  group 0 = left column, group 1 = right column. The correct pairing is an explicit
+  **1-based permutation** array stored in the gap *between* the columns (right after the
+  last left item), again preceded by a `0a 00 00 00` marker: one u32 per left item giving
+  the 1-based index of its matching right item. `pair[i] = (left[i], right[perm[i]-1])`.
+  Pairing is NOT positional — that only works when `perm` is the identity. Verified on
+  Flynn's taxonomy, ГОСТ element designations, and IC-scale matching (МИС→100 … СБИС→10k+).
+- **8 (mark-on-image)** — the correct answer is a target **region**. Like the flag and
+  permutation arrays, it is stored in the question's **trailing area** (just before the NEXT
+  question) as a polygon: `[u32 count][count × (u32 X, u32 Y)]`, in image pixels with the
+  origin at the **top-left** (no Y flip). The bounding box of the points is the accept-area
+  (`count=4` = a rectangle). Verified byte-for-byte against the official export on an
+  Arduino UNO photo (digital pin 5, reset button, +5V pin).
+
+Embedded images: RTF `\pict` blobs and/or raw PNG/JPEG/BMP/GIF near end of body, referenced
+by a `{GUID}.ext` filename string.
 
 ## 4. Rendering
 Question/answer text is **RTF** (codepage 1251). Android: convert RTF→plain/styled text
